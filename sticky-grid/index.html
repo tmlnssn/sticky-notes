@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticky grid</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="view">
+    <canvas id="cv" width="1280" height="720"></canvas>
+    <div class="status" id="status">Camera staat uit</div>
+  </div>
+  <aside>
+    <div><h1>Sticky grid</h1><p class="sub">Het grid van V0.2 op een bord. Een webcam leest de sticky notes; wat ze doen, bepaalt de gekozen sketch.</p></div>
+
+    <div class="step done" id="s0"><h2><span>✓</span>Sketch</h2>
+      <select id="sketchSel" aria-label="Kies een sketch"></select>
+      <p class="about" id="sketchAbout"></p></div>
+
+    <div class="step" id="s1"><h2><span>1</span>Camera en geluid aan</h2>
+      <p>Richt de webcam op het bord. Het hele bord en de vier groene stippen moeten in beeld zijn.</p>
+      <div class="btns"><button class="go" id="camBtn">Start camera</button><select id="camSel" hidden aria-label="Camera"></select></div>
+      <div class="msg" id="m1"></div></div>
+
+    <div class="step" id="s2"><h2><span>2</span>Hoeken van het grid</h2>
+      <p>Groene stippen op de vier hoeken? Laat ze zoeken. Anders: klik de vier hoeken aan in het camerabeeld.</p>
+      <div class="btns"><button id="findBtn">Zoek groene hoeken</button><button id="clickBtn">Hoeken aanklikken</button></div>
+      <div class="msg" id="m2"></div></div>
+
+    <div class="step" id="s3"><h2><span>3</span>Foto van het lege bord</h2>
+      <p>Haal alle sticky notes weg en ga even uit beeld. Alles wat er daarna bijkomt, telt als noot.</p>
+      <div class="btns"><button id="bgBtn">Leeg bord vastleggen</button></div>
+      <div class="msg" id="m3"></div></div>
+
+    <div class="step" id="s4"><h2><span>4</span>Plak een sticky note</h2>
+      <p>Begin met één. Na een halve seconde stil hangen speelt hij mee. Weghalen = stil.</p>
+      <label class="sl">Gevoeligheid <b id="thrV">28</b><input id="thr" type="range" min="10" max="70" value="28"></label>
+      <label class="sl">Tempo <b id="bpmV">100 BPM</b><input id="bpm" type="range" min="70" max="140" value="100"></label>
+      <div class="btns" style="margin-top:8px"><button id="heatBtn" aria-pressed="false">Toon meetwaarden</button><button id="heartBtn" aria-pressed="true">Hartslag</button></div>
+      <div class="msg" id="m4"></div></div>
+  </aside>
+</div>
+
+<!-- core: sound, camera reading, app. Order matters. -->
+<script src="js/engine.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/app.js"></script>
+
+<!-- sketches: one file per iteration. Copy sketches/_template.js, give it a new name and add a line here. -->
+<script src="sketches/01-kick.js"></script>
+<script src="sketches/02-melodie.js"></script>
+<script src="sketches/03-kleur.js"></script>
+
+<script>CYD.start();</script>
+</body>
+</html>
