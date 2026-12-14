@@ -8,10 +8,22 @@
 //   CYD.semi(r) -> 0 (bottom row) .. 11 (top row)              CYD.bright(r) -> 0 .. 1
 //   CYD.pulse(c, r, t)  flashes a cell at time t               CYD.cellCenter(c, r) -> [x, y] on screen
 //   CYD.vision.occ[r][c]  true where a note sits               CYD.vision.COLS (8), CYD.vision.ROWS (12)
+//   DUB.kick / rim / clap / hat / blip / sub / stab, DUB.euclid(k, n, rot)   dub techno sounds (js/dub.js, see sketch 04)
+//   CYD.bpm() -> current tempo
 CYD.registerSketch({
   id: '03-mijn-idee',
   name: '03 Mijn idee',
   about: 'Wat deze sketch doet, in één zin.',
+
+  // all optional. Without them: 8 x 12, the original detection, heartbeat always, labels 1× ... 16×.
+  // Switching sketches reloads the page: start the camera again and capture the empty board again (corners are kept).
+  // grid: { cols: 4, rows: 4 },     // grid size for this sketch
+  // detect: 'aandeel',              // detection for big cells: share of changed points (see "Toon meetwaarden": a percentage)
+  // minFrac: .08,                   // 'aandeel': this share of a cell must change to count as a note
+  // maxBlob: 3,                     // more connected changed cells than this = an arm, ignored
+  // bpm: 120,                       // sets the tempo slider at start
+  // heart: 'leeg',                  // 'altijd' | 'leeg' (only on an empty board) | 'uit'
+  // colLabels: ['1×', '2×'],        // text under the columns
 
   init() {},                       // optional: runs when this sketch is chosen
   noteOn(c, r, t) {},              // optional: a note just appeared in column c, row r

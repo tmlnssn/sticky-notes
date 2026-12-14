@@ -25,13 +25,20 @@ bezoekers plakken sticky notes in plaats van te klikken en slepen.
 index.html          pagina: camerabeeld, setup-stappen 1-4, keuzemenu voor sketches; laadt alle scripts
 css/style.css       vormgeving (donker, wit, rood = speelt, groen = hoeken)
 js/engine.js        geluid (V0.2-klanken: SND.kick, clap, hat, bass, synth, heart), audioInit, makeBus, readPads
+js/dub.js           dub-techno-klanken en effecten voor 04 (DUB.kick, rim, clap, hat, blip, sub, stab, echo, galm, limiter, DUB.euclid)
 js/vision.js        CYD.vision: camera, groene hoeken zoeken (adaptief), perspectief (homografie), leeg bord, vakken uitlezen
 js/app.js           setup-stappen, klok (48 tikken per maat), tekenen, sketch-registratie (CYD.registerSketch)
 sketches/01-kick.js        elke note is een kick: kolom = ritme, rij = klank (onder dof, boven punchy)
 sketches/02-melodie.js     voorbeeld: elke note is een synth, rij = toonhoogte (12 chromatische halve tonen vanaf A3)
 sketches/03-kleur.js       kleur = instrument: roze = kick, geel = snare (SND.clap), lichtblauw = bass (rij = toonhoogte vanaf A2)
+sketches/04-building-blocks.js  4 x 4, dub techno: roze = drums, geel = percussie, blauw = sub-bas + akkoordstoot.
+                           Kolom = drukte (euclidisch), rij = karakter / grondtoon. Alles instelbaar in CONFIG bovenaan.
+sketches/99-test-4x4.js    TIJDELIJK: testsketch voor het 4 x 4-grid (stap 5a). Weghalen als 04 goed werkt.
 sketches/_template.js      sjabloon voor een nieuwe sketch (wordt zelf niet geladen)
 ```
+Gridmaat, herkenning, tempo en hartslag zijn per sketch in te stellen (zie `_template.js`); 01-03 gebruiken de standaard (8 x 12).
+Wisselen van sketch herlaadt de pagina: camera opnieuw starten en het lege bord opnieuw vastleggen (hoeken en camera worden onthouden).
+Knop **Muistest**: notes zetten door op een vak te klikken, kleur met toets 1 (roze), 2 (geel), 3 (blauw). Geen bord of webcam nodig.
 Alles is gewone HTML/JavaScript in losse `<script>`-tags, zonder libraries of build-stap. Alles hangt aan `window.CYD`.
 
 ## Het grid
@@ -42,6 +49,11 @@ Alles is gewone HTML/JavaScript in losse `<script>`-tags, zonder libraries of bu
 ## Herkenning (js/vision.js)
 - Werkt op een verkleinde kopie van het camerabeeld (320 px breed).
 - Per vak 5 x 5 meetpunten in het midden (60%), vergeleken met de foto van het lege bord: gemiddeld kleurverschil.
+  Sketches met `detect: 'aandeel'` (04): meer meetpunten (12 x 12 bij 4 x 4, middelste 80%), en een vak telt als minstens
+  `minFrac` (8%) van de punten meer dan de gevoeligheid veranderd is. "Toon meetwaarden" toont dan dat percentage.
+  Een punt telt ook als alleen het blauwkanaal meer dan de gevoeligheid daalt: zo wordt geel (dat vooral blauw donkerder maakt)
+  net zo goed gezien als roze en blauw. Toegevoegd 14 december na test van Tim (vaal geel scoorde 1%).
+  Persoon-beveiliging daar: meer dan `BUSYFRAC` (25%) van alle punten op het bord veranderd = even wachten.
 - Een vak wordt een note als het verschil boven de gevoeligheid (slider, standaard 28) blijft gedurende `STABLE` frames.
 - Bescherming tegen mensen: meer dan `BUSY` (15%) van de vakken tegelijk veranderd = pauze tot het `SETTLE` ms rustig is;
   een aaneengesloten groep van meer dan `MAXBLOB` (3) veranderde vakken = arm of lichaam, wordt genegeerd.

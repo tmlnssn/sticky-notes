@@ -11,9 +11,34 @@ V.BUSY = .15;                           // more than 15% of all cells changed at
 V.SETTLE = 800;                         // after that, wait this many ms before counting again
 V.video = document.createElement('video'); V.video.muted = true; V.video.playsInline = true;
 const pc = document.createElement('canvas'), px = pc.getContext('2d', { willReadFrequently: true });
+// Detection mode, chosen per sketch via V.configure (01-03 keep the defaults):
+//   'gemiddeld' = average colour difference of 5 x 5 points per cell (the original, for small cells)
+//   'aandeel'   = share of the sample points that changed; more points per cell, so a small note in a big cell still counts
+V.MODE = 'gemiddeld';
+V.MINFRAC = .08;                        // 'aandeel': at least 8% of a cell's points changed = something is there
+V.BUSYFRAC = .25;                       // 'aandeel': more than 25% of all points on the board changed = someone in front of it
+let SAMP = 5, MARGIN = .2;              // points per side, and the edge of each cell that is skipped
 const grid = v => Array.from({ length: V.ROWS }, () => Array(V.COLS).fill(v));
-V.occ = grid(false); V.diff = grid(0);
-const above = grid(0), below = grid(0);
+let above, below, mix;
+function alloc() {
+  V.occ = grid(false); V.diff = grid(0); above = grid(0); below = grid(0);
+  V.color = grid(null); V.hue = grid(-1);
+  mix = Array.from({ length: V.ROWS }, () => Array.from({ length: V.COLS }, () => [1, 1, 1]));
+}
+alloc();
+// called once at start-up with the active sketch's settings, before the camera runs. Without options: 8 x 12, 'gemiddeld'.
+V.configure = (o = {}) => {
+  V.COLS = (o.grid && o.grid.cols) || 8; V.ROWS = (o.grid && o.grid.rows) || 12;
+  V.MODE = o.detect === 'aandeel' ? 'aandeel' : 'gemiddeld';
+  if (o.minFrac) V.MINFRAC = o.minFrac;
+  if (o.maxBlob) V.MAXBLOB = o.maxBlob;
+  // bigger cells get more points: 5 x 5 at 8 x 12, 12 x 12 at 4 x 4 (max 14 x 14)
+  SAMP = V.MODE === 'aandeel' ? Math.max(5, Math.min(14, Math.round(5 * Math.sqrt(96 / (V.COLS * V.ROWS))))) : 5;
+  MARGIN = V.MODE === 'aandeel' ? .1 : .2;
+  alloc();
+};
+// the value in V.diff above which a cell counts as changed
+V.limit = thr => V.MODE === 'aandeel' ? V.MINFRAC * 100 : thr;
 V.stream = null; V.corners = null; V.H = null; V.bg = null; V.bgSum = null; V.busy = false; V.clicking = null;
 V.onNoteOn = () => {}; V.onNoteOff = () => {};
 
@@ -97,8 +122,6 @@ V.captureBg = () => { V.bgSum = new Float32Array(V.PW * V.PH * 4); bgFrames = 0;
 // 'roze', 'geel', 'blauw', 'groen' or null (no clear colour). V.hue[r][c] holds the measured hue (0-360) for the debug view.
 V.MINSAT = .12;                         // below this saturation the cell has no clear colour
 V.COLORS = { roze: '#ff5fa2', geel: '#ffd23d', blauw: '#5ec8ff', groen: '#38e07b' };   // display colours
-V.color = grid(null); V.hue = grid(-1);
-const mix = Array.from({ length: V.ROWS }, () => Array.from({ length: V.COLS }, () => [1, 1, 1]));
 function classify([R, G, B]) {
   const mx = Math.max(R, G, B), mn = Math.min(R, G, B), d = mx - mn;
   if (mx <= 0 || d / mx < V.MINSAT) return [null, -1];
@@ -109,26 +132,33 @@ function classify([R, G, B]) {
 }
 
 // ---------- reading the cells ----------
-const SAMP = 5;   // 5 x 5 points in the middle 60% of each cell, so grid lines and edges don't count
+// SAMP x SAMP points in the middle of each cell (60% in 'gemiddeld', 80% in 'aandeel'), so grid lines and edges don't count
 const PT = 18;    // a sample point only counts towards the colour if it really changed (so a half-covered cell still reads right)
-function sampleCell(c, r, cur) {
-  let s = 0, n = 0, R = 0, G = 0, B = 0;
+let boardHit = 0, boardN = 0;   // changed points on the whole board this frame ('aandeel')
+function sampleCell(c, r, cur, thr) {
+  let s = 0, n = 0, R = 0, G = 0, B = 0, hit = 0;
+  const span = 1 - 2 * MARGIN;
   for (let j = 0; j < SAMP; j++) for (let i = 0; i < SAMP; i++) {
-    const [x, y] = V.H((c + .2 + .6 * i / (SAMP - 1)) / V.COLS, (r + .2 + .6 * j / (SAMP - 1)) / V.ROWS);
+    const [x, y] = V.H((c + MARGIN + span * i / (SAMP - 1)) / V.COLS, (r + MARGIN + span * j / (SAMP - 1)) / V.ROWS);
     const xi = Math.max(0, Math.min(V.PW - 1, x | 0)), yi = Math.max(0, Math.min(V.PH - 1, y | 0)), k = (yi * V.PW + xi) * 4;
     const d = (Math.abs(cur[k] - V.bg[k]) + Math.abs(cur[k + 1] - V.bg[k + 1]) + Math.abs(cur[k + 2] - V.bg[k + 2])) / 3;
-    s += d;
-    if (d > PT) { R += cur[k] / Math.max(20, V.bg[k]); G += cur[k + 1] / Math.max(20, V.bg[k + 1]); B += cur[k + 2] / Math.max(20, V.bg[k + 2]); n++; }
+    // 'aandeel': yellow mostly darkens only the blue channel, so the average over R, G and B stays low.
+    // A point also counts when blue alone dropped by more than the limit. (Pink and blue are unaffected: they already pass on d.)
+    const bDrop = V.MODE === 'aandeel' ? V.bg[k + 2] - cur[k + 2] : 0;
+    s += d; if (d > thr || bDrop > thr) hit++;
+    if (d > PT || bDrop > PT) { R += cur[k] / Math.max(20, V.bg[k]); G += cur[k + 1] / Math.max(20, V.bg[k + 1]); B += cur[k + 2] / Math.max(20, V.bg[k + 2]); n++; }
   }
   // colour: smoothed over frames so it doesn't flicker; reset when (almost) nothing in the cell changed
   const m = mix[r][c];
   if (n >= 4) { m[0] += (R / n - m[0]) * .2; m[1] += (G / n - m[1]) * .2; m[2] += (B / n - m[2]) * .2; [V.color[r][c], V.hue[r][c]] = classify(m); }
   else { m[0] = m[1] = m[2] = 1; V.color[r][c] = null; V.hue[r][c] = -1; }
-  return s / (SAMP * SAMP);
+  boardHit += hit; boardN += SAMP * SAMP;
+  // 'gemiddeld': average difference. 'aandeel': percentage of points that changed more than the sensitivity
+  return V.MODE === 'aandeel' ? 100 * hit / (SAMP * SAMP) : s / (SAMP * SAMP);
 }
 // call once per frame. Returns 'bg-done' the moment the empty board is captured.
 V.read = thr => {
-  if (!V.stream || V.video.readyState < 2) return;
+  if (V.test || !V.stream || V.video.readyState < 2) return;
   px.drawImage(V.video, 0, 0, V.PW, V.PH);
   const cur = px.getImageData(0, 0, V.PW, V.PH).data;
   if (V.bgSum) {
@@ -137,12 +167,13 @@ V.read = thr => {
     return;
   }
   if (!V.bg || !V.H) return;
-  let over = 0;
-  const hot = grid(false);
-  for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) { V.diff[r][c] = sampleCell(c, r, cur); if (V.diff[r][c] > thr) { hot[r][c] = true; over++; } }
-  // a lot changing at once (a person, the light): pause counting, and keep pausing until it has been calm for a moment
+  let over = 0; boardHit = boardN = 0;
+  const hot = grid(false), lim = V.limit(thr);
+  for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) { V.diff[r][c] = sampleCell(c, r, cur, thr); if (V.diff[r][c] > lim) { hot[r][c] = true; over++; } }
+  // a lot changing at once (a person, the light): pause counting, and keep pausing until it has been calm for a moment.
+  // 'gemiddeld' counts cells; 'aandeel' looks at the share of the whole board that changed
   const now = performance.now();
-  if (over > V.COLS * V.ROWS * V.BUSY) V.busyUntil = now + V.SETTLE;
+  if (V.MODE === 'aandeel' ? boardHit > boardN * V.BUSYFRAC : over > V.COLS * V.ROWS * V.BUSY) V.busyUntil = now + V.SETTLE;
   V.busy = now < (V.busyUntil || 0);
   if (V.busy) { for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) above[r][c] = below[r][c] = 0; return; }
   // group neighbouring changed cells; a group bigger than MAXBLOB is an arm or a body, so its cells don't count either way
@@ -161,6 +192,32 @@ V.read = thr => {
     if (hot[r][c]) { above[r][c]++; below[r][c] = 0; } else { below[r][c]++; above[r][c] = 0; }
     if (!V.occ[r][c] && above[r][c] >= V.STABLE) { V.occ[r][c] = true; V.onNoteOn(c, r); }
     if (V.occ[r][c] && below[r][c] >= V.STABLE) { V.occ[r][c] = false; V.onNoteOff(c, r); }
+  }
+};
+// ---------- mouse test (no board or webcam needed) ----------
+// V.test = true: the camera is not read; clicking a cell puts a note there in V.testColor (click again = away).
+// Without corners the grid fills the whole view. Meant for tuning sounds, not for the installation.
+V.test = false; V.testColor = 'roze';
+let viewBefore = null;
+V.setTest = on => {
+  if (on === V.test) return;
+  for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) if (V.occ[r][c]) { V.occ[r][c] = false; V.color[r][c] = null; V.onNoteOff(c, r); }
+  for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) above[r][c] = below[r][c] = 0;
+  V.test = on;
+  if (on && !V.H) { viewBefore = 'none'; V.H = homography([[0, 0], [V.PW, 0], [V.PW, V.PH], [0, V.PH]]); }   // not saved as corners
+  if (!on && viewBefore) { V.H = V.corners && V.stream ? homography(V.corners) : null; viewBefore = null; }
+};
+const inQuad = (x, y, q) => q.every((p, i) => { const n = q[(i + 1) % 4]; return (n[0] - p[0]) * (y - p[1]) - (n[1] - p[1]) * (x - p[0]) >= 0; });
+V.testClick = (fx, fy) => {   // fx, fy: 0..1 of the view
+  if (!V.test || !V.H) return;
+  const x = fx * V.PW, y = fy * V.PH;
+  for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) {
+    const q = [[c, r], [c + 1, r], [c + 1, r + 1], [c, r + 1]].map(([u, v]) => V.H(u / V.COLS, v / V.ROWS));
+    if (!inQuad(x, y, q) && !inQuad(x, y, q.slice().reverse())) continue;
+    const same = V.occ[r][c] && V.color[r][c] === V.testColor;
+    if (V.occ[r][c]) { V.occ[r][c] = false; V.onNoteOff(c, r); }
+    if (!same) { V.occ[r][c] = true; V.color[r][c] = V.testColor; V.onNoteOn(c, r); } else V.color[r][c] = null;
+    return;
   }
 };
 V.notes = () => { const out = []; for (let r = 0; r < V.ROWS; r++) for (let c = 0; c < V.COLS; c++) if (V.occ[r][c]) out.push({ c, r, color: V.color[r][c] }); return out; };

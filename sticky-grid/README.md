@@ -13,8 +13,13 @@ sketches/           één bestand per iteratie
   01-kick.js        elke note is een kick (kolom = ritme, rij = klank)
   02-melodie.js     voorbeeld: elke note is een synth (rij = toonhoogte)
   03-kleur.js       kleur = instrument: roze = kick, geel = snare, lichtblauw = bass
+  04-building-blocks.js  4 x 4, dub techno: roze = drums, geel = percussie, blauw = bas + akkoord (CONFIG bovenaan)
+  99-test-4x4.js    tijdelijk: test voor het 4 x 4-grid
   _template.js      kopieer dit voor een nieuwe sketch (wordt zelf niet geladen)
+js/dub.js           dub-techno-klanken en effecten (voor 04)
 ```
+Wisselen van sketch herlaadt de pagina; start daarna de camera en leg het lege bord opnieuw vast.
+Muistest (knop): klik een vak om een note te zetten, kleur met toets 1 / 2 / 3. Handig om klank te maken zonder bord.
 
 ## Een nieuwe sketch toevoegen
 1. Kopieer `sketches/_template.js` naar bijvoorbeeld `sketches/04-mijn-idee.js`.
